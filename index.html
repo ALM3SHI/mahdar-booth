@@ -63,8 +63,15 @@ button:disabled { opacity:.45; cursor:default; }
 .round svg { width:38px; height:38px; fill:currentColor; }
 .side { min-height:58px; min-width:92px; padding:0 16px; border-radius:18px; border:2px solid var(--line); font-weight:700; }
 .side.ok { background:var(--green); border-color:var(--green); color:#fff; }
-.three { display:grid; grid-template-columns:1fr 1fr 1.5fr; gap:10px; align-items:center; min-height:102px; }
-.three .side { min-width:0; padding:0 8px; }
+.kept { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+.kept .side { min-width:0; padding:0 8px; }
+.kept > div { grid-column:1 / -1; display:grid; grid-template-columns:auto 1fr; gap:10px; }
+.kept #go { font-size:19px; min-height:62px; }
+.line.good { color:var(--green); font-weight:700; }
+.said { position:relative; transition:background .25s, border-color .25s; }
+.said.ok { background:#f3fbf7; border:2px solid #8fcbb3; }
+.said.come { animation:come .28s ease-out; }
+@keyframes come { from { opacity:0; transform:translateX(-36px); } }
 
 #all { position:fixed; inset:0; background:var(--bg); overflow:auto; z-index:2; }
 .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(52px,1fr)); gap:8px; }
@@ -74,8 +81,8 @@ button:disabled { opacity:.45; cursor:default; }
 .grid .now { border-color:var(--deep); box-shadow:0 0 0 2px var(--deep); }
 .done { background:var(--deep); color:#fff; border-radius:28px; padding:40px 24px; text-align:center; display:grid; gap:14px; justify-items:center; margin-block:auto; }
 .done svg { width:86px; height:86px; stroke:var(--sand); fill:none; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
-@media (max-height:620px) { .round { width:70px; height:70px; } .dock { gap:6px; padding-top:8px; } .three { min-height:84px; } .dock canvas { height:28px; } }
-@media (prefers-reduced-motion:reduce) { * { transition:none !important; } }
+@media (max-height:620px) { .round { width:70px; height:70px; } .dock { gap:6px; padding-top:8px; } .dock canvas { height:28px; } }
+@media (prefers-reduced-motion:reduce) { * { transition:none !important; animation:none !important; } }
 </style>
 </head>
 <body>
@@ -114,8 +121,8 @@ button:disabled { opacity:.45; cursor:default; }
     <canvas id="wave" aria-hidden="true" hidden></canvas>
     <div class="line" id="line" role="status"></div>
     <div class="keys" id="keysIdle"><button class="side" id="prev">السابق</button><button class="round" id="mic" aria-label="ابدأ التسجيل"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15a3.5 3.5 0 0 0 3.5-3.5v-6a3.5 3.5 0 1 0-7 0v6A3.5 3.5 0 0 0 12 15zm6.5-3.5a1 1 0 1 0-2 0 4.5 4.5 0 0 1-9 0 1 1 0 1 0-2 0 6.5 6.5 0 0 0 5.5 6.4V21a1 1 0 1 0 2 0v-3.1a6.5 6.5 0 0 0 5.5-6.4z"/></svg></button><button class="side" id="next">التالي</button></div>
-    <div class="keys" id="keysLive" hidden><button class="side" id="cancel">من جديد</button><button class="round live" id="hold"></button><button class="side ok" id="finish">خلصت</button></div>
-    <div class="three" id="keysDone" hidden><button class="side" id="redo">أعد</button><button class="side" id="hear">اسمع</button><button class="side ok" id="go">التالي</button></div>
+    <div class="keys" id="keysLive" hidden><button class="side" id="cancel">من جديد</button><button class="round live" id="hold"></button><button class="side ok" id="finish">احفظ</button></div>
+    <div class="kept" id="keysDone" hidden><button class="side" id="hear">اسمع تسجيلك</button><button class="side" id="redo">أعد التسجيل</button><div><button class="side" id="prev2">السابق</button><button class="side ok" id="go"></button></div></div>
   </div>
 </section>
 
@@ -170,6 +177,13 @@ const box = {
   async put(x) { this.memory.set(x.k, x); if (this.db) try { await this.run("readwrite", (s) => s.put(x)); } catch { /* يبقى في الذاكرة ويُرفع منها */ } },
   async drop(x) { if (this.memory.get(x.k)?.stamp !== x.stamp) return; this.memory.delete(x.k); if (this.db) try { await this.run("readwrite", (s) => s.delete(x.k)); } catch { /* يُرفع مرة ثانية بلا ضرر */ } },
   due() { return [...this.memory.values()].sort((a, b) => a.stamp - b.stamp); },
+};
+// ———— نسخة من كل تسجيل على جهاز صاحبه، ليسمعه متى ما رجع له
+const mine = {
+  db: null,
+  open() { return this.db ??= new Promise((ok, no) => { const q = indexedDB.open("mahdar-mine", 1); q.onupgradeneeded = () => q.result.createObjectStore("wav"); q.onsuccess = () => ok(q.result); q.onerror = () => no(q.error); }); },
+  async put(k, wav) { try { (await this.open()).transaction("wav", "readwrite").objectStore("wav").put(wav, k); } catch { /* يُسمع من السيرفر */ } },
+  async get(k) { try { const q = (await this.open()).transaction("wav").objectStore("wav").get(k); return await new Promise((ok) => { q.onsuccess = () => ok(q.result); q.onerror = () => ok(null); }); } catch { return null; } },
 };
 const flying = new Set(); let offline = false;
 // الحفظ في Google ياخذ ثوانٍ، فنرفع ثلاثة معًا حتى لا يتأخر الصف عن المسجّل
@@ -280,7 +294,7 @@ async function closeMic() {
   route("auto");
   try { await old?.context.close(); } catch { /* مقفل أصلًا */ }
 }
-let bars = [];
+let bars = [], doing = "";
 function level() {
   if (!ears) return 0;
   ears.eye.getFloatTimeDomainData(ears.data);
@@ -302,7 +316,8 @@ setInterval(() => {
 function tell(text, bad = false) { $("tell").textContent = text; $("tell").className = "tell" + (bad ? " bad" : ""); $("tell").hidden = !text; }
 function move(n) {
   at = (n + list.length) % list.length; forget(); state = "idle"; tell(list[at].flag ? `هذا يحتاج إعادة: ${list[at].flag}` : "");
-  draw(); $("sheet").scrollTop = 0; beat();
+  $("text").classList.remove("come"); draw(); void $("text").offsetWidth; $("text").classList.add("come"); // حركة خفيفة: النص تغيّر فعلًا
+  $("sheet").scrollTop = 0; beat();
 }
 function forget() { $("player").pause(); if (take) URL.revokeObjectURL(take.url); take = null; }
 function draw() {
@@ -315,14 +330,15 @@ function draw() {
   $("count").textContent = `${at + 1} من ${list.length}`; $("bar").style.width = total / list.length * 100 + "%";
   $("ask").hidden = !s.ask; $("ask").textContent = s.ask ? `جاوب كأن أحد سألك: ${s.ask}` : "";
   if ($("text").textContent !== s.text) $("text").textContent = s.text;
-  const words = s.text.split(/\s+/).length; $("text").className = "said" + (words > 48 ? " long" : words > 26 ? " mid" : "");
-  const live = !!session;
-  $("keysIdle").hidden = live || state === "done"; $("keysLive").hidden = !live; $("keysDone").hidden = state !== "done"; $("wave").hidden = !live;
-  for (const b of ["prev", "next", "mic", "redo", "hear", "go", "openAll", "later", "hold", "finish", "cancel"]) $(b).disabled = state === "work" || (live && b === "openAll");
+  const live = !!session, kept = !live && (state === "done" || (s.done && !s.flag)), just = state === "done", to = just ? nextOpen(at + 1) : (at + 1) % list.length;
+  const words = s.text.split(/\s+/).length; $("text").className = "said" + (words > 48 ? " long" : words > 26 ? " mid" : "") + (kept ? " ok" : "") + ($("text").classList.contains("come") ? " come" : "");
+  $("keysIdle").hidden = live || kept; $("keysLive").hidden = !live; $("keysDone").hidden = !kept; $("wave").hidden = !live;
+  for (const b of ["prev", "prev2", "next", "mic", "redo", "hear", "go", "openAll", "later", "hold", "finish", "cancel"]) $(b).disabled = state === "work" || (live && b === "openAll");
   $("hold").className = "round " + (state === "held" ? "held" : "live"); $("hold").innerHTML = state === "held" ? PLAY : PAUSE; $("hold").setAttribute("aria-label", state === "held" ? "كمّل التسجيل" : "وقّف مؤقتًا");
-  $("go").textContent = left() ? "التالي" : "خلصت";
-  $("hear").textContent = $("player").paused ? "اسمع" : "وقّف";
-  if (!live || state === "work") $("line").textContent = state === "work" ? "لحظة…" : state === "done" ? `انحفظ · ${stamp(take.seconds)}` : s.done ? "مسجّل ✓ اضغط لو تبي تعيده" : "اضغط وابدأ القراءة";
+  $("go").textContent = just && to < 0 ? "خلصت الكل ✓" : `التالي: نص ${to + 1}`;
+  $("hear").textContent = $("player").paused ? "اسمع تسجيلك" : "وقّف السماع";
+  $("line").className = "line" + (kept && state !== "work" ? " good" : "");
+  if (!live || state === "work") $("line").textContent = state === "work" ? doing || "لحظة…" : just ? `انحفظ نص ${at + 1} ✓ (${stamp(take.seconds)})` : kept ? `نص ${at + 1} مسجّل ✓` : "اضغط وابدأ القراءة";
 }
 // للسماع فقط: يرفع الصوت كله بالقدر نفسه. الملف المحفوظ يبقى كما سُجّل
 function louder(wav) {
@@ -368,10 +384,10 @@ async function piece() {
 const quiet = (r) => { if (r && r.state !== "inactive") r.stop(); };
 async function start() {
   if (state === "work" || session) return;
-  forget(); tell(""); state = "work"; draw();
+  forget(); tell(""); state = "work"; doing = "نفتح المايك…"; draw();
   try { await openMic(); } catch (e) { state = "idle"; draw(); tell(e.message, true); return; }
   if (document.hidden) { void closeMic(); state = "idle"; draw(); return; }
-  session = { mine: list[at], pieces: [], r: null, cut: false }; bars = []; clock = { from: 0, before: 0 };
+  session = { text: list[at], pieces: [], r: null, cut: false }; bars = []; clock = { from: 0, before: 0 };
   void piece();
 }
 function hold() {
@@ -388,15 +404,15 @@ async function resume() {
   if (state !== "held") return;
   tell("");
   if (session.r) { session.r.resume(); clock.from = Date.now(); state = "rec"; draw(); beat(); return; }
-  state = "work"; draw();
+  state = "work"; doing = "نفتح المايك…"; draw();
   try { await openMic(); } catch (e) { state = "held"; draw(); tell(e.message, true); return; }
   if (document.hidden) { state = "held"; void closeMic(); draw(); return; }
   void piece();
 }
 async function stop() {
   if (!session || state === "work") return;
-  const { mine, pieces, r, cut } = session;
-  session = null; state = "work"; draw(); quiet(r);
+  const { text, pieces, r, cut } = session;
+  session = null; state = "work"; doing = "نحفظ…"; draw(); quiet(r);
   try {
     const blobs = await Promise.all(pieces);
     await closeMic(); // قبل السماع، حتى يخرج الصوت من السبيكر
@@ -405,13 +421,14 @@ async function stop() {
     if (t.seconds < .8) throw Error("قصيرة مرة. أعدها.");
     take = { ...t, url: URL.createObjectURL(louder(t.wav)) };
     $("player").src = take.url;
-    mine.done = true; mine.flag = "";
-    await box.put({ k: me + "|" + mine.id, name: me, id: mine.id, wav: t.wav, stamp: Date.now() });
+    text.done = true; text.flag = "";
+    void mine.put(me + "|" + text.id, t.wav);
+    await box.put({ k: me + "|" + text.id, name: me, id: text.id, wav: t.wav, stamp: Date.now() });
     void send(); // يُرفع فورًا، والإعادة تحل محله
     state = "done"; tell("");
     if (cut) tell("انقطع المايك أثناء التسجيل. اسمعه، وأعده لو ناقص.", true);
     else if (t.peak < .03) tell("صوتك منخفض. قرّب الجوال شوي وأعدها لو تقدر.");
-    else if (t.seconds < mine.text.split(/\s+/).length / 5) tell("كأنها قصيرة. تأكد إنك قريتها كاملة.");
+    else if (t.seconds < text.text.split(/\s+/).length / 5) tell("كأنها قصيرة. تأكد إنك قريتها كاملة.");
   } catch (e) { void closeMic(); state = "idle"; tell(e.message.match(/[\u0600-\u06ff]/) ? e.message : "ما قدرنا نقرأ التسجيل. جرّب مرة ثانية.", true); }
   draw(); beat();
 }
@@ -419,13 +436,26 @@ $("mic").onclick = $("redo").onclick = start;
 $("hold").onclick = () => state === "held" ? resume() : hold();
 $("finish").onclick = stop;
 $("cancel").onclick = () => { quiet(session?.r); session = null; state = "idle"; tell(""); void start(); };
-$("prev").onclick = () => move(at - 1); $("next").onclick = () => move(at + 1);
+$("prev").onclick = $("prev2").onclick = () => move(at - 1); $("next").onclick = () => move(at + 1);
 $("go").onclick = () => {
+  if (state !== "done") { move(at + 1); return; } // يتصفح المسجّل: خطوة خطوة
   const n = nextOpen(at + 1); if (n < 0) { over(); return; }
   const total = list.length - left(); move(n);
   if ([25, 50, 75].includes(total)) tell({ 25: "ربع المشوار خلص 👏", 50: "نص المشوار! كفو 👏", 75: "ما بقى إلا الربع 👏" }[total]);
 };
-$("hear").onclick = () => { const p = $("player"); if (p.paused) { route("playback"); p.currentTime = 0; void p.play(); } else p.pause(); };
+$("hear").onclick = async () => {
+  const p = $("player"), s = list[at], k = me + "|" + s.id;
+  if (!p.paused) { p.pause(); return; }
+  if (!take) { // رجع لنص سجّله قبل
+    $("hear").textContent = "لحظة…"; $("hear").disabled = true; tell("");
+    let wav = box.memory.get(k)?.wav ?? await mine.get(k);
+    if (!wav) try { wav = Uint8Array.from(atob((await call("hear", { name: me, id: s.id })).data), (c) => c.charCodeAt(0)).buffer; void mine.put(k, wav); }
+    catch (e) { if (list[at] === s) { draw(); tell(e instanceof Refused ? "هذا التسجيل محفوظ عندنا، بس ما ينسمع من هذا الجهاز." : `${e.message}. جرّب مرة ثانية.`); } return; }
+    if (list[at] !== s || session || state === "work") { draw(); return; } // انتقل قبل ما يوصل
+    take = { wav, seconds: (wav.byteLength - 44) / 32000, url: URL.createObjectURL(louder(wav)) }; p.src = take.url; draw();
+  }
+  route("playback"); p.currentTime = 0; p.play().catch(() => { draw(); tell("اضغط «اسمع تسجيلك» مرة ثانية."); }); // الآيفون قد يطلب ضغطة بعد التحميل
+};
 for (const e of ["play", "pause", "ended"]) $("player").addEventListener(e, () => { if (e !== "play" && !stream) route("auto"); draw(); });
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) { $("player").pause(); park("وقّفنا التسجيل مؤقتًا لأنك طلعت من الصفحة. اضغط وكمّل من مكانك."); }
