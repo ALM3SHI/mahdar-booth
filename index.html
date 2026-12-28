@@ -167,7 +167,7 @@ const box = {
   due() { return [...this.memory.values()].sort((a, b) => a.stamp - b.stamp); },
 };
 const flying = new Set(); let offline = false;
-// حفظ التسجيل ونسخة ضوضائه ياخذ من Google حوالي ربع دقيقة، فنرفع ثلاثة معًا حتى لا يتأخر الصف عن المسجّل
+// الحفظ في Google ياخذ ثوانٍ، فنرفع ثلاثة معًا حتى لا يتأخر الصف عن المسجّل
 function send() {
   for (const x of box.due()) {
     if (flying.size >= (offline ? 1 : 3)) break;
@@ -178,9 +178,10 @@ async function lift(x) {
   flying.add(x.k);
   let ok = false;
   try {
-    await call("save", { name: x.name, id: x.id, stamp: x.stamp, data: text64(x.wav) });
+    await call("save", { name: x.name, id: x.id, stamp: x.stamp, quick: true, data: text64(x.wav) });
     offline = false; ok = true;
     await box.drop(x);
+    call("polish", { id: x.id }).catch(() => {}); // الضوضاء ونسخة الفريق. ولو أقفل الصفحة تكتمل لحالها كل ساعة
   } catch (e) {
     if (e instanceof Refused) {
       ok = true;

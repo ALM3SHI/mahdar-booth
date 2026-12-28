@@ -48,8 +48,8 @@ input { font:inherit; width:100%; min-height:44px; border:1px solid var(--line);
   <div class="bad" id="off"></div>
   <div class="box" id="load" role="status" hidden><span id="loadSays"></span><div class="bar"><i id="loadBar"></i></div></div>
   <div class="people" id="people"></div>
-  <div class="row box" id="lack" hidden><span id="lackSays" role="status"></span><button id="fix">أكملها الحين</button></div>
-  <section id="one" hidden><div class="top" style="margin-bottom:12px"><h2 id="oneName"></h2><div class="row"><button id="zipOne" class="go">نزّل تسجيلاته ZIP</button><button id="f0">المسجّل</button><button id="f1">يحتاج نظرة</button><button id="f2">الناقص</button></div></div><div class="takes" id="takes"></div></section>
+  <div class="row box" id="lack"><span id="lackSays" role="status"></span><button id="fix">طابق مع Drive</button></div>
+  <section id="one" hidden><div class="top" style="margin-bottom:12px"><h2 id="oneName"></h2><div class="row"><button id="zipOne" class="go">نزّل تسجيلاته ZIP</button><button id="cutAll">امسح تسجيلاته</button><button id="f0">المسجّل</button><button id="f1">يحتاج نظرة</button><button id="f2">الناقص</button></div></div><div class="takes" id="takes"></div></section>
 </main>
 <script src="config.js"></script>
 <script>
@@ -58,6 +58,7 @@ const SAYS = { recording:"يسجّل الحين", paused:"موقّف التسج�
 const make = (tag, text = "", cls = "") => { const x = document.createElement(tag); x.textContent = text; x.className = cls; return x; };
 const ago = (s) => s < 60 ? "قبل لحظات" : s < 3600 ? `قبل ${Math.round(s / 60)} دقيقة` : s < 86400 ? `قبل ${Math.round(s / 3600)} ساعة` : `قبل ${Math.round(s / 86400)} يوم`;
 let team = "", chosen = "", rows = [], filter = 0, sound = null;
+let matched = "";
 const heard = new Map();
 async function call(job, data = {}) {
   let body;
@@ -91,7 +92,7 @@ async function look() {
   $("people").replaceChildren(...cards);
   if (held) cards.find((c) => c.dataset.name === held)?.focus({ preventScroll: true });
   const lack = d.people.reduce((a, p) => a + p.lack, 0);
-  $("lack").hidden = !lack; $("lackSays").textContent = `${lack} تسجيل ما اكتملت نسخه (الضوضاء أو Drive). تكتمل لحالها كل ساعة.`;
+  if (!$("fix").disabled) $("lackSays").textContent = matched || (lack ? `${lack} تسجيل ما اكتملت نسخه (الضوضاء أو Drive). تكتمل لحالها.` : "حذفت أو نقلت شيء في Drive؟ المنصة تنتبه له كل ساعة، أو طابقها الحين.");
 }
 async function open(jump) {
   $("one").hidden = !chosen; sound?.pause();
@@ -118,20 +119,28 @@ function list() {
           const same = sound?.owner === b && !sound.paused; sound?.pause(); if (same) return;
           b.textContent = "لحظة…";
           try {
-            const k = kind + r.id + r.v, raw = heard.get(k) ?? URL.createObjectURL(new Blob([Uint8Array.from(atob((await call("play", { kind, id: r.id })).data), (c) => c.charCodeAt(0))], { type: "audio/wav" }));
+            const k = kind + r.id + r.at, raw = heard.get(k) ?? URL.createObjectURL(new Blob([Uint8Array.from(atob((await call("play", { kind, id: r.id })).data), (c) => c.charCodeAt(0))], { type: "audio/wav" }));
             heard.set(k, raw); sound?.pause(); sound = new Audio(raw); sound.owner = b; b.textContent = "وقّف"; sound.onpause = sound.onended = () => { b.textContent = label; }; await sound.play();
           } catch { b.textContent = "ما اشتغل، جرّب ثاني"; }
         };
         keys.append(b);
       }
       if (!r.flag) { const b = make("button", "رجّعه يعيده"); b.onclick = async () => { const why = prompt("وش السبب؟ يطلع له على الشاشة", r.warn || "فيه كلمة مختلفة عن النص"); if (why === null) return; await call("again", { id: r.id, why }); await open(); void look(); }; keys.append(b); }
+      const cut = make("button", "امسح"); cut.onclick = async () => { if (!confirm(`نمسح ${r.id} من المنصة ومن Drive؟ يرجع لصاحبه كأنه ما تسجّل، والملف يبقى بسلة Drive 30 يوم.`)) return; cut.disabled = true; cut.textContent = "لحظة…"; try { await call("wipe", { ids: [r.id] }); } catch (e) { $("off").textContent = e.message; } await open(); void look(); }; keys.append(cut);
       x.append(keys);
     }
     return x;
   }) : [make("p", ["ما سجّل شيء للحين.", "ما فيه شيء يحتاج نظرة.", "ما بقى شيء ناقص."][filter], "soft")]));
 }
 [0, 1, 2].forEach((n) => { $("f" + n).onclick = () => { filter = n; list(); }; });
-$("fix").onclick = async () => { $("fix").disabled = true; $("lackSays").textContent = "نكملها الحين، ممكن تاخذ دقايق…"; try { await call("fix"); } catch (e) { $("off").textContent = e.message; } $("fix").disabled = false; void look(); };
+$("cutAll").onclick = async () => {
+  const who = chosen, ids = rows.filter((r) => r.at).map((r) => r.id);
+  if (!confirm(`نمسح كل تسجيلات ${who} (${ids.length}) من المنصة ومن Drive، ونبدأه من الصفر؟ الملفات تبقى بسلة Drive 30 يوم.`)) return;
+  $("cutAll").disabled = true;
+  try { for (let i = 0; i === 0 || i < ids.length; i += 10) { $("cutAll").textContent = `${i} من ${ids.length}…`; await call("wipe", { name: who, forget: true, ids: ids.slice(i, i + 10) }); } } catch (e) { $("off").textContent = e.message; }
+  $("cutAll").disabled = false; $("cutAll").textContent = "امسح تسجيلاته"; await open(); void look();
+};
+$("fix").onclick = async () => { $("fix").disabled = true; $("lackSays").textContent = "نطابق مع Drive، ممكن تاخذ دقايق…"; try { const d = await call("fix"); matched = `تمت المطابقة ✓ ${d.gone ? `${d.gone} تسجيل محذوف رجع «ما تسجّل»` : "ما فيه شيء محذوف"}${d.left ? `، و${d.left} باقي تكتمل نسخه` : ""}.`; setTimeout(() => { matched = ""; }, 60000); } catch (e) { $("off").textContent = e.message; } $("fix").disabled = false; void look(); void open(); };
 const table = (list) => { const q = (x) => `"${String(x ?? "").replaceAll('"', '""')}"`; return "\ufeff" + [["id", "speaker", "style", "text", "seconds", "noise_scene", "snr_db", "recorded_at", "warning"], ...list.map(([who, r]) => [r.id, who, r.style, r.text, r.seconds, r.noise?.scene, r.noise?.snr, r.at, r.flag || r.warn])].map((r) => r.map(q).join(",")).join("\r\n"); };
 const give = (blob, name) => { const a = make("a"); a.href = URL.createObjectURL(blob); a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); };
 const everyone = () => [...$("people").children].map((b) => b.dataset.name);
