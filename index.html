@@ -324,6 +324,14 @@ function draw() {
   $("hear").textContent = $("player").paused ? "اسمع" : "وقّف";
   if (!live || state === "work") $("line").textContent = state === "work" ? "لحظة…" : state === "done" ? `انحفظ · ${stamp(take.seconds)}` : s.done ? "مسجّل ✓ اضغط لو تبي تعيده" : "اضغط وابدأ القراءة";
 }
+// للسماع فقط: يرفع الصوت كله بالقدر نفسه. الملف المحفوظ يبقى كما سُجّل
+function louder(wav) {
+  const out = wav.slice(0), x = new Int16Array(out, 44, (out.byteLength - 44) >> 1); let top = 1;
+  for (const v of x) top = Math.max(top, Math.abs(v));
+  const k = Math.min(16, 27000 / top);
+  if (k > 1) for (let i = 0; i < x.length; i++) x[i] *= k;
+  return new Blob([out], { type: "audio/wav" });
+}
 async function convert(blobs) { // قطعة واحدة، أو أكثر إذا طلع من الصفحة أثناء التسجيل ثم كمّل
   const pieces = [];
   for (const blob of blobs) {
@@ -395,7 +403,7 @@ async function stop() {
     const t = await convert(blobs);
     if (t.peak < .004) throw Error("ما سمعنا صوت. تأكد من المايك وأعدها.");
     if (t.seconds < .8) throw Error("قصيرة مرة. أعدها.");
-    take = { ...t, url: URL.createObjectURL(new Blob([t.wav], { type: "audio/wav" })) };
+    take = { ...t, url: URL.createObjectURL(louder(t.wav)) };
     $("player").src = take.url;
     mine.done = true; mine.flag = "";
     await box.put({ k: me + "|" + mine.id, name: me, id: mine.id, wav: t.wav, stamp: Date.now() });

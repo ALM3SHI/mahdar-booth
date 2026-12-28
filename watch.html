@@ -94,6 +94,14 @@ async function look() {
   const lack = d.people.reduce((a, p) => a + p.lack, 0);
   if (!$("fix").disabled) $("lackSays").textContent = matched || (lack ? `${lack} تسجيل ما اكتملت نسخه (الضوضاء أو Drive). تكتمل لحالها.` : "حذفت أو نقلت شيء في Drive؟ المنصة تنتبه له كل ساعة، أو طابقها الحين.");
 }
+// للسماع فقط: يرفع الصوت كله بالقدر نفسه. الملف المحفوظ يبقى كما سُجّل
+function louder(wav) {
+  const out = wav.slice(0), x = new Int16Array(out, 44, (out.byteLength - 44) >> 1); let top = 1;
+  for (const v of x) top = Math.max(top, Math.abs(v));
+  const k = Math.min(16, 27000 / top);
+  if (k > 1) for (let i = 0; i < x.length; i++) x[i] *= k;
+  return new Blob([out], { type: "audio/wav" });
+}
 async function open(jump) {
   $("one").hidden = !chosen; sound?.pause();
   if (!chosen) return;
@@ -119,7 +127,7 @@ function list() {
           const same = sound?.owner === b && !sound.paused; sound?.pause(); if (same) return;
           b.textContent = "لحظة…";
           try {
-            const k = kind + r.id + r.at, raw = heard.get(k) ?? URL.createObjectURL(new Blob([Uint8Array.from(atob((await call("play", { kind, id: r.id })).data), (c) => c.charCodeAt(0))], { type: "audio/wav" }));
+            const k = kind + r.id + r.at, raw = heard.get(k) ?? URL.createObjectURL(louder(Uint8Array.from(atob((await call("play", { kind, id: r.id })).data), (c) => c.charCodeAt(0)).buffer));
             heard.set(k, raw); sound?.pause(); sound = new Audio(raw); sound.owner = b; b.textContent = "وقّف"; sound.onpause = sound.onended = () => { b.textContent = label; }; await sound.play();
           } catch { b.textContent = "ما اشتغل، جرّب ثاني"; }
         };
