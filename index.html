@@ -101,7 +101,7 @@ button:disabled { opacity:.45; cursor:default; }
 
 <section id="room" hidden>
   <div class="head">
-    <div><button class="pill" id="openAll">كل النصوص</button><span class="count" id="count"></span><button class="pill" id="leave">تغيير الاسم</button></div>
+    <div><button class="pill" id="openAll">كل النصوص</button><span class="count" id="count"></span><button class="pill" id="later">أكمل بعدين</button></div>
     <div class="bar"><i id="bar"></i></div>
     <div class="saved" id="saved" role="status"></div>
   </div>
@@ -125,6 +125,11 @@ button:disabled { opacity:.45; cursor:default; }
   <button class="main" id="closeAll">رجوع</button>
 </div></section>
 
+<section class="page" id="rest" hidden>
+  <div class="done"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 6.5V12l3.5 2.5"/></svg><h1 tabindex="-1" id="restHead"></h1><p id="restSays" role="status"></p></div>
+  <div style="display:grid;gap:12px"><button class="main" id="back">أكمل الحين</button><button class="pill" id="leave" style="justify-self:center">تغيير الاسم</button></div>
+</section>
+
 <section class="page" id="end" hidden>
   <div class="done"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="m7.5 12.5 3 3 6-6.5"/></svg><h1 tabindex="-1">خلصت الـ100، كفو!</h1><p id="endSays" role="status"></p></div>
   <button class="pill" id="review" style="align-self:center">أراجع تسجيلاتي</button>
@@ -140,10 +145,10 @@ const keep = { get: (k) => { try { return localStorage.getItem(k); } catch { ret
 const pause = (ms) => new Promise((r) => setTimeout(r, ms));
 const key = decodeURIComponent(location.hash.slice(1)) || keep.get("mahdar-key") || "";
 if (key) keep.set("mahdar-key", key);
-let me = "", list = [], at = 0, state = "idle", take = null, stream = null, ears = null, recorder = null, lock = null, clock = { from: 0, before: 0 };
+let me = "", list = [], at = 0, state = "idle", take = null, stream = null, ears = null, session = null, lock = null, resting = false, clock = { from: 0, before: 0 };
 
 function show(id) {
-  for (const s of ["who", "agree", "room", "end"]) $(s).hidden = s !== id;
+  for (const s of ["who", "agree", "room", "rest", "end"]) $(s).hidden = s !== id;
   $("all").hidden = true;
   if (id !== "room") { scrollTo(0, 0); $(id).querySelector("h1").focus({ preventScroll: true }); }
 }
@@ -199,13 +204,13 @@ addEventListener("online", send);
 // ———— النبض: يعرف منه المشرف مين يشتغل
 let felt = "", gone = false;
 function beat(force) {
-  if (!me || gone) return;
-  const now = document.hidden ? "away" : state === "rec" ? "recording" : state === "held" ? "paused" : "open", mark = now + at;
+  if (!me || gone || (resting && !force)) return;
+  const now = resting ? "closed" : document.hidden ? "away" : state === "rec" ? "recording" : state === "held" ? "paused" : "open", mark = now + at;
   if (!force && mark === felt) return;
   felt = mark;
   call("beat", { name: me, state: now, id: list[at]?.id, device }).catch(() => {});
 }
-setInterval(() => beat(true), 30000);
+setInterval(() => { if (!resting) beat(true); }, 30000);
 addEventListener("pagehide", () => { gone = true; if (me) navigator.sendBeacon?.(API, JSON.stringify({ do: "beat", key, name: me, state: "closed", device })); });
 addEventListener("pageshow", (e) => { gone = false; if (e.persisted) beat(true); });
 
@@ -251,23 +256,30 @@ $("yes").onclick = async () => {
 };
 const left = () => list.filter((s) => !s.done).length;
 const nextOpen = (from) => { for (let i = 0; i < list.length; i++) { const j = (from + i) % list.length; if (!list[j].done) return j; } return -1; };
-function begin() { const n = nextOpen(0); if (n < 0) { over(); return; } show("room"); move(n); }
-function over() { closeMic(); show("end"); draw(); }
+function begin() { resting = false; void awake(); const n = nextOpen(0); if (n < 0) { over(); return; } show("room"); move(n); }
+function over() { void closeMic(); show("end"); draw(); }
+async function awake() { try { if (!lock || lock.released) lock = await navigator.wakeLock?.request("screen"); } catch { /* الشاشة تنطفئ عادي */ } }
 
-// ———— المايك
+// ———— المايك: نمسكه وقت التسجيل فقط. الآيفون ما دام المايك مفتوحًا يخرج كل الصوت من سماعة الأذن، في صفحتنا وفي التطبيقات الأخرى
+const route = (type) => { try { if (navigator.audioSession) navigator.audioSession.type = type; } catch { /* متصفح لا يدعمها */ } };
 async function openMic() {
-  if (stream && stream.getTracks().every((t) => t.readyState === "live")) { void ears.context.resume(); return; }
-  closeMic();
+  if (stream && stream.getTracks().every((t) => t.readyState === "live")) return;
+  await closeMic();
   if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) throw Error("هذا المتصفح ما يسجل. انسخ الرابط وافتحه في Safari أو Chrome.");
+  route("play-and-record");
   // صوته الطبيعي: بلا تنقية ولا رفع صوت من الجهاز
   try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } }); }
-  catch { throw Error("المايك مقفل. اضغط «سماح» إذا سألك المتصفح. وإذا فتحت الرابط من داخل واتساب، انسخه وافتحه في Safari أو Chrome."); }
+  catch { route("auto"); throw Error("المايك مقفل. اضغط «سماح» إذا سألك المتصفح. وإذا فتحت الرابط من داخل واتساب، انسخه وافتحه في Safari أو Chrome."); }
   const context = new (window.AudioContext || window.webkitAudioContext)(), eye = context.createAnalyser();
   eye.fftSize = 1024; context.createMediaStreamSource(stream).connect(eye); void context.resume();
   ears = { context, eye, data: new Float32Array(1024) };
-  try { lock = await navigator.wakeLock?.request("screen"); } catch { /* الشاشة تنطفئ عادي */ }
 }
-function closeMic() { stream?.getTracks().forEach((t) => t.stop()); stream = null; void ears?.context.close(); ears = null; lock?.release?.().catch(() => {}); lock = null; }
+async function closeMic() {
+  const old = ears;
+  stream?.getTracks().forEach((t) => { t.onended = null; t.stop(); }); stream = null; ears = null;
+  route("auto");
+  try { await old?.context.close(); } catch { /* مقفل أصلًا */ }
+}
 let bars = [];
 function level() {
   if (!ears) return 0;
@@ -298,94 +310,137 @@ function draw() {
   const saved = !wait ? "كل تسجيلاتك محفوظة ✓" : offline ? `ما فيه اتصال. ${wait === 1 ? "تسجيل واحد محفوظ" : wait + " تسجيلات محفوظة"} بجهازك وينرفع لحاله` : "محفوظ بجهازك، وينرفع الحين…";
   $("saved").textContent = total || wait ? saved : ""; $("saved").className = "saved" + (offline && wait ? " wait" : "");
   $("endSays").textContent = wait ? `باقي ${wait} ينرفع. خلّ الصفحة مفتوحة شوي.` : "كل تسجيلاتك وصلت. تقدر تقفل الصفحة.";
+  $("restSays").textContent = wait ? (offline ? "ما فيه اتصال. تسجيلاتك محفوظة بجهازك، وتنرفع لما تفتح الصفحة مرة ثانية." : `لحظة لا تقفل، باقي ${wait} ينرفع…`) : "كل تسجيلاتك محفوظة ✓ تقدر تقفل الصفحة، ولما ترجع تكمل من مكانك.";
   if (!s) return;
   $("count").textContent = `${at + 1} من ${list.length}`; $("bar").style.width = total / list.length * 100 + "%";
   $("ask").hidden = !s.ask; $("ask").textContent = s.ask ? `جاوب كأن أحد سألك: ${s.ask}` : "";
   if ($("text").textContent !== s.text) $("text").textContent = s.text;
   const words = s.text.split(/\s+/).length; $("text").className = "said" + (words > 48 ? " long" : words > 26 ? " mid" : "");
-  const live = state === "rec" || state === "held";
+  const live = !!session;
   $("keysIdle").hidden = live || state === "done"; $("keysLive").hidden = !live; $("keysDone").hidden = state !== "done"; $("wave").hidden = !live;
-  for (const b of ["prev", "next", "mic", "redo", "hear", "go", "openAll", "leave"]) $(b).disabled = state === "work" || (live && ["openAll", "leave"].includes(b));
+  for (const b of ["prev", "next", "mic", "redo", "hear", "go", "openAll", "later", "hold", "finish", "cancel"]) $(b).disabled = state === "work" || (live && b === "openAll");
   $("hold").className = "round " + (state === "held" ? "held" : "live"); $("hold").innerHTML = state === "held" ? PLAY : PAUSE; $("hold").setAttribute("aria-label", state === "held" ? "كمّل التسجيل" : "وقّف مؤقتًا");
   $("go").textContent = left() ? "التالي" : "خلصت";
   $("hear").textContent = $("player").paused ? "اسمع" : "وقّف";
-  if (!live) $("line").textContent = state === "work" ? "لحظة…" : state === "done" ? `انحفظ · ${stamp(take.seconds)}` : s.done ? "مسجّل ✓ اضغط لو تبي تعيده" : "اضغط وابدأ القراءة";
+  if (!live || state === "work") $("line").textContent = state === "work" ? "لحظة…" : state === "done" ? `انحفظ · ${stamp(take.seconds)}` : s.done ? "مسجّل ✓ اضغط لو تبي تعيده" : "اضغط وابدأ القراءة";
 }
-async function convert(blob) {
-  const context = new (window.AudioContext || window.webkitAudioContext)(), sound = await context.decodeAudioData(await blob.arrayBuffer());
-  void context.close();
-  const off = new OfflineAudioContext(1, Math.max(1, Math.ceil(sound.duration * 16000)), 16000), from = off.createBufferSource();
-  from.buffer = sound; from.connect(off.destination); from.start();
-  const x = (await off.startRendering()).getChannelData(0), v = new DataView(new ArrayBuffer(44 + x.length * 2)), word = (p, t) => [...t].forEach((c, i) => v.setUint8(p + i, c.charCodeAt(0)));
+async function convert(blobs) { // قطعة واحدة، أو أكثر إذا طلع من الصفحة أثناء التسجيل ثم كمّل
+  const pieces = [];
+  for (const blob of blobs) {
+    if (!blob.size) continue;
+    let sound;
+    try { sound = await new OfflineAudioContext(1, 1, 48000).decodeAudioData(await blob.arrayBuffer()); } catch (e) { if (blobs.length === 1) throw e; continue; }
+    const off = new OfflineAudioContext(1, Math.max(1, Math.ceil(sound.duration * 16000)), 16000), from = off.createBufferSource();
+    from.buffer = sound; from.connect(off.destination); from.start();
+    pieces.push((await off.startRendering()).getChannelData(0));
+  }
+  const x = new Float32Array(pieces.reduce((a, p) => a + p.length, 0)); let at = 0;
+  for (const p of pieces) { x.set(p, at); at += p.length; }
+  const v = new DataView(new ArrayBuffer(44 + x.length * 2)), word = (p, t) => [...t].forEach((c, i) => v.setUint8(p + i, c.charCodeAt(0)));
   word(0, "RIFF"); v.setUint32(4, 36 + x.length * 2, true); word(8, "WAVEfmt "); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
   v.setUint32(24, 16000, true); v.setUint32(28, 32000, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); word(36, "data"); v.setUint32(40, x.length * 2, true);
   let peak = 0;
   for (let i = 0; i < x.length; i++) { const s = Math.max(-1, Math.min(1, x[i])); peak = Math.max(peak, Math.abs(s)); v.setInt16(44 + i * 2, s * 32767, true); }
-  return { wav: v.buffer, peak, seconds: sound.duration };
+  return { wav: v.buffer, peak, seconds: x.length / 16000 };
 }
+async function piece() {
+  const parts = [], r = new MediaRecorder(stream);
+  r.ondataavailable = (e) => { if (e.data.size) parts.push(e.data); };
+  session.pieces.push(new Promise((ok) => { r.onstop = () => ok(new Blob(parts, { type: r.mimeType })); }));
+  session.r = r;
+  stream.getTracks()[0].onended = () => { if (session?.r === r) { session.cut = true; park("انقطع المايك (مكالمة مثلًا). اللي سجلته محفوظ، كمّل من مكانك."); } };
+  const began = new Promise((ok) => { r.onstart = ok; });
+  r.start(1000);
+  // لا نقول «اقرأ» إلا والصوت يصل فعلًا، حتى لا تضيع أول كلمة
+  await Promise.race([began, pause(800)]);
+  for (let n = 0; n < 40 && session?.r === r && !level(); n++) await pause(20);
+  if (session?.r !== r) return; // طلع من الصفحة أو ألغى في هذه اللحظة
+  clock.from = Date.now(); state = "rec"; draw(); beat();
+}
+const quiet = (r) => { if (r && r.state !== "inactive") r.stop(); };
 async function start() {
-  if (state === "work" || recorder) return;
+  if (state === "work" || session) return;
   forget(); tell(""); state = "work"; draw();
   try { await openMic(); } catch (e) { state = "idle"; draw(); tell(e.message, true); return; }
-  const parts = [], r = new MediaRecorder(stream), mine = list[at];
-  let cancelled = false;
-  r.ondataavailable = (e) => { if (e.data.size) parts.push(e.data); };
-  r.drop = () => { cancelled = true; r.stop(); };
-  stream.getTracks()[0].onended = () => { if (r.state !== "inactive") { r.cut = true; r.stop(); } };
-  r.onstop = async () => {
-    if (recorder === r) recorder = null; // بعد «من جديد» يكون مسجّل آخر قد بدأ
-    if (cancelled) return;
-    state = "work"; draw();
-    try {
-      const t = await convert(new Blob(parts, { type: r.mimeType }));
-      if (t.peak < .004) throw Error("ما سمعنا صوت. تأكد من المايك وأعدها.");
-      if (t.seconds < .8) throw Error("قصيرة مرة. أعدها.");
-      take = { ...t, url: URL.createObjectURL(new Blob([t.wav], { type: "audio/wav" })) };
-      $("player").src = take.url;
-      mine.done = true; mine.flag = "";
-      await box.put({ k: me + "|" + mine.id, name: me, id: mine.id, wav: t.wav, stamp: Date.now() }); // يُرفع فورًا، والإعادة تحل محله
-      void send();
-      state = "done";
-      if (r.cut) tell("انقطع المايك (مكالمة مثلًا). اسمع التسجيل، وأعده لو ناقص.", true);
-      else if (t.peak < .03) tell("صوتك منخفض. قرّب الجوال شوي وأعدها لو تقدر.");
-      else if (t.seconds < mine.text.split(/\s+/).length / 5) tell("كأنها قصيرة. تأكد إنك قريتها كاملة.");
-    } catch (e) { state = "idle"; tell(e.message.match(/[\u0600-\u06ff]/) ? e.message : "ما قدرنا نقرأ التسجيل. جرّب مرة ثانية.", true); }
-    draw(); beat();
-  };
-  recorder = r; bars = []; clock = { from: Date.now(), before: 0 }; r.start(1000); state = "rec"; draw(); beat();
+  if (document.hidden) { void closeMic(); state = "idle"; draw(); return; }
+  session = { mine: list[at], pieces: [], r: null, cut: false }; bars = []; clock = { from: 0, before: 0 };
+  void piece();
 }
 function hold() {
   if (state !== "rec") return;
-  recorder.pause(); clock.before = spent(); state = "held"; draw(); beat();
+  clock.before = spent(); session.r.pause(); state = "held"; draw(); beat();
+}
+// يترك المايك تمامًا ويبقي ما سُجّل. التكملة قطعة ثانية تُلصق بالأولى
+function park(why) {
+  if (!session) { void closeMic(); return; }
+  if (state === "rec") clock.before = spent();
+  quiet(session.r); session.r = null; void closeMic(); state = "held"; tell(why); draw(); beat();
 }
 async function resume() {
   if (state !== "held") return;
-  void ears?.context.resume(); recorder.resume(); clock.from = Date.now(); state = "rec"; draw(); beat();
+  tell("");
+  if (session.r) { session.r.resume(); clock.from = Date.now(); state = "rec"; draw(); beat(); return; }
+  state = "work"; draw();
+  try { await openMic(); } catch (e) { state = "held"; draw(); tell(e.message, true); return; }
+  if (document.hidden) { state = "held"; void closeMic(); draw(); return; }
+  void piece();
 }
-function stop() { if (recorder && recorder.state !== "inactive") recorder.stop(); }
+async function stop() {
+  if (!session || state === "work") return;
+  const { mine, pieces, r, cut } = session;
+  session = null; state = "work"; draw(); quiet(r);
+  try {
+    const blobs = await Promise.all(pieces);
+    await closeMic(); // قبل السماع، حتى يخرج الصوت من السبيكر
+    const t = await convert(blobs);
+    if (t.peak < .004) throw Error("ما سمعنا صوت. تأكد من المايك وأعدها.");
+    if (t.seconds < .8) throw Error("قصيرة مرة. أعدها.");
+    take = { ...t, url: URL.createObjectURL(new Blob([t.wav], { type: "audio/wav" })) };
+    $("player").src = take.url;
+    mine.done = true; mine.flag = "";
+    await box.put({ k: me + "|" + mine.id, name: me, id: mine.id, wav: t.wav, stamp: Date.now() });
+    void send(); // يُرفع فورًا، والإعادة تحل محله
+    state = "done"; tell("");
+    if (cut) tell("انقطع المايك أثناء التسجيل. اسمعه، وأعده لو ناقص.", true);
+    else if (t.peak < .03) tell("صوتك منخفض. قرّب الجوال شوي وأعدها لو تقدر.");
+    else if (t.seconds < mine.text.split(/\s+/).length / 5) tell("كأنها قصيرة. تأكد إنك قريتها كاملة.");
+  } catch (e) { void closeMic(); state = "idle"; tell(e.message.match(/[\u0600-\u06ff]/) ? e.message : "ما قدرنا نقرأ التسجيل. جرّب مرة ثانية.", true); }
+  draw(); beat();
+}
 $("mic").onclick = $("redo").onclick = start;
 $("hold").onclick = () => state === "held" ? resume() : hold();
 $("finish").onclick = stop;
-$("cancel").onclick = () => { recorder?.drop(); recorder = null; state = "idle"; tell(""); void start(); };
+$("cancel").onclick = () => { quiet(session?.r); session = null; state = "idle"; tell(""); void start(); };
 $("prev").onclick = () => move(at - 1); $("next").onclick = () => move(at + 1);
 $("go").onclick = () => {
   const n = nextOpen(at + 1); if (n < 0) { over(); return; }
   const total = list.length - left(); move(n);
   if ([25, 50, 75].includes(total)) tell({ 25: "ربع المشوار خلص 👏", 50: "نص المشوار! كفو 👏", 75: "ما بقى إلا الربع 👏" }[total]);
 };
-$("hear").onclick = () => { const p = $("player"); if (p.paused) { p.currentTime = 0; void p.play(); } else p.pause(); };
-for (const e of ["play", "pause", "ended"]) $("player").addEventListener(e, draw);
+$("hear").onclick = () => { const p = $("player"); if (p.paused) { route("playback"); p.currentTime = 0; void p.play(); } else p.pause(); };
+for (const e of ["play", "pause", "ended"]) $("player").addEventListener(e, () => { if (e !== "play" && !stream) route("auto"); draw(); });
 document.addEventListener("visibilitychange", () => {
-  if (document.hidden && state === "rec") { hold(); tell("وقّفنا التسجيل مؤقتًا لأنك طلعت من الصفحة. كمّل من مكانك."); }
-  if (!document.hidden && stream && lock?.released) navigator.wakeLock?.request("screen").then((l) => { lock = l; }).catch(() => {});
+  if (document.hidden) { $("player").pause(); park("وقّفنا التسجيل مؤقتًا لأنك طلعت من الصفحة. اضغط وكمّل من مكانك."); }
+  else if (!$("room").hidden) void awake();
   void send(); beat();
 });
+addEventListener("pagehide", () => park(""));
+
+// ———— يوقف الحين ويكمل بعدين
+$("later").onclick = () => {
+  if (session && !confirm("توقف الحين؟ النص اللي تقرأه ما اكتمل، وبتسجله من أوله لما ترجع.")) return;
+  quiet(session?.r); session = null; state = "idle"; forget(); tell(""); void closeMic(); lock?.release?.().catch(() => {}); lock = null;
+  const total = list.length - left();
+  $("restHead").textContent = total ? `سجلت ${total} من ${list.length}، كفو` : "ولا يهمك، نكمل بعدين";
+  resting = true; show("rest"); draw(); beat(true);
+};
+$("back").onclick = begin;
 addEventListener("keydown", (e) => {
   if ($("room").hidden || !$("all").hidden || e.repeat || e.ctrlKey || e.metaKey) return;
   if (e.code === "Space") { e.preventDefault(); if (state === "idle") void start(); else if (state === "rec") hold(); else if (state === "held") resume(); else if (state === "done") $("hear").click(); }
-  if (e.code === "Enter" && !(document.activeElement instanceof HTMLButtonElement)) { e.preventDefault(); if (state === "rec" || state === "held") stop(); else if (state === "done") $("go").click(); }
+  if (e.code === "Enter" && !(document.activeElement instanceof HTMLButtonElement)) { e.preventDefault(); if (session) void stop(); else if (state === "done") $("go").click(); }
 });
-addEventListener("beforeunload", (e) => { if (recorder) { e.preventDefault(); e.returnValue = ""; } });
+addEventListener("beforeunload", (e) => { if (session) { e.preventDefault(); e.returnValue = ""; } });
 
 // ———— القائمة
 $("openAll").onclick = () => {
@@ -393,7 +448,7 @@ $("openAll").onclick = () => {
   $("all").hidden = false; $("all").scrollTop = 0; $("all").querySelector("h1").focus({ preventScroll: true });
 };
 $("closeAll").onclick = () => { $("all").hidden = true; };
-$("leave").onclick = () => { closeMic(); location.reload(); };
+$("leave").onclick = () => location.reload();
 $("review").onclick = () => { show("room"); move(0); $("openAll").click(); };
 box.open().then(send);
 void arrive();
