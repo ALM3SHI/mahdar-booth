@@ -67,9 +67,21 @@ button:disabled { opacity:.45; cursor:default; }
 .kept .side { min-width:0; padding:0 8px; }
 .kept > div { grid-column:1 / -1; display:grid; grid-template-columns:auto 1fr; gap:10px; }
 .kept #go { font-size:19px; min-height:62px; }
-.line.good { color:var(--green); font-weight:700; }
+.saved-now { display:flex; align-items:center; gap:14px; border-radius:18px; padding:11px 16px; background:var(--mint); color:#0b5d44; }
+.saved-now svg { flex:none; width:34px; height:34px; fill:none; stroke:currentColor; stroke-width:2.6; stroke-linecap:round; stroke-linejoin:round; }
+.saved-now b { display:block; font-size:19px; line-height:1.4; } .saved-now span { font-size:15px; line-height:1.5; }
+.saved-now.fresh { background:#c4e9d6; animation:rise 1.9s ease; } /* يهدأ بعدها حتى لا يشبه زر «التالي» */
+@keyframes rise { 0% { opacity:0; transform:translateY(14px) scale(.97); } 14% { opacity:1; transform:none; } 14%, 75% { background:var(--green); color:#fff; } }
+.stamp { position:fixed; inset:0 0 32% 0; display:grid; place-items:center; pointer-events:none; z-index:1; }
+.stamp div { display:grid; justify-items:center; gap:8px; background:#fff; color:var(--green); border-radius:32px; padding:26px 44px 20px; font-size:28px; font-weight:800; line-height:1.3; box-shadow:0 18px 50px #0b3b2e55; animation:stamp 1.25s ease both; }
+.stamp svg { width:84px; height:84px; fill:none; stroke:currentColor; stroke-width:2.2; stroke-linecap:round; stroke-linejoin:round; }
+.stamp path { stroke-dasharray:16; animation:tick .35s .16s ease-out both; }
+@keyframes stamp { 0% { opacity:0; transform:scale(.6); } 16% { opacity:1; transform:scale(1.06); } 26%, 74% { opacity:1; transform:scale(1); } 100% { opacity:0; transform:scale(.96) translateY(24px); } }
+@keyframes tick { from { stroke-dashoffset:16; } to { stroke-dashoffset:0; } }
 .said { position:relative; transition:background .25s, border-color .25s; }
-.said.ok { background:#f3fbf7; border:2px solid #8fcbb3; }
+.said.ok { background:#d8f1e4; border-color:var(--green); box-shadow:0 0 0 2px var(--green); }
+.said.flash { animation:flash 1.5s ease; }
+@keyframes flash { 0% { background:var(--card); color:var(--ink); } 14%, 66% { background:var(--green); color:#fff; box-shadow:0 0 0 7px #0f7a5a40; } }
 .said.come { animation:come .28s ease-out; }
 @keyframes come { from { opacity:0; transform:translateX(-36px); } }
 
@@ -120,6 +132,7 @@ button:disabled { opacity:.45; cursor:default; }
   <div class="dock">
     <canvas id="wave" aria-hidden="true" hidden></canvas>
     <div class="line" id="line" role="status"></div>
+    <div class="saved-now" id="kept" role="status" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="m7.5 12.5 3 3 6-6.5"/></svg><p><b id="keptHead"></b><span id="keptSays"></span></p></div>
     <div class="keys" id="keysIdle"><button class="side" id="prev">السابق</button><button class="round" id="mic" aria-label="ابدأ التسجيل"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15a3.5 3.5 0 0 0 3.5-3.5v-6a3.5 3.5 0 1 0-7 0v6A3.5 3.5 0 0 0 12 15zm6.5-3.5a1 1 0 1 0-2 0 4.5 4.5 0 0 1-9 0 1 1 0 1 0-2 0 6.5 6.5 0 0 0 5.5 6.4V21a1 1 0 1 0 2 0v-3.1a6.5 6.5 0 0 0 5.5-6.4z"/></svg></button><button class="side" id="next">التالي</button></div>
     <div class="keys" id="keysLive" hidden><button class="side" id="cancel">من جديد</button><button class="round live" id="hold"></button><button class="side ok" id="finish">احفظ</button></div>
     <div class="kept" id="keysDone" hidden><button class="side" id="hear">اسمع تسجيلك</button><button class="side" id="redo">أعد التسجيل</button><div><button class="side" id="prev2">السابق</button><button class="side ok" id="go"></button></div></div>
@@ -142,6 +155,7 @@ button:disabled { opacity:.45; cursor:default; }
   <button class="pill" id="review" style="align-self:center">أراجع تسجيلاتي</button>
 </section>
 
+<div class="stamp" id="stamp" aria-hidden="true" hidden><div><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m7.5 12.5 3 3 6-6.5"/></svg>انحفظ</div></div>
 <audio id="player" hidden></audio>
 <script src="config.js"></script>
 <script>
@@ -316,10 +330,11 @@ setInterval(() => {
 function tell(text, bad = false) { $("tell").textContent = text; $("tell").className = "tell" + (bad ? " bad" : ""); $("tell").hidden = !text; }
 function move(n) {
   at = (n + list.length) % list.length; forget(); state = "idle"; tell(list[at].flag ? `هذا يحتاج إعادة: ${list[at].flag}` : "");
-  $("text").classList.remove("come"); draw(); void $("text").offsetWidth; $("text").classList.add("come"); // حركة خفيفة: النص تغيّر فعلًا
+  $("text").classList.remove("come", "flash"); draw(); void $("text").offsetWidth; $("text").classList.add("come"); // حركة خفيفة: النص تغيّر فعلًا
   $("sheet").scrollTop = 0; beat();
 }
-function forget() { $("player").pause(); if (take) URL.revokeObjectURL(take.url); take = null; }
+function forget() {
+  $("stamp").hidden = true; $("player").pause(); if (take) URL.revokeObjectURL(take.url); take = null; }
 function draw() {
   const total = list.length - left(), wait = box.memory.size, s = list[at];
   const saved = !wait ? "كل تسجيلاتك محفوظة ✓" : offline ? `ما فيه اتصال. ${wait === 1 ? "تسجيل واحد محفوظ" : wait + " تسجيلات محفوظة"} بجهازك وينرفع لحاله` : "محفوظ بجهازك، وينرفع الحين…";
@@ -331,14 +346,19 @@ function draw() {
   $("ask").hidden = !s.ask; $("ask").textContent = s.ask ? `جاوب كأن أحد سألك: ${s.ask}` : "";
   if ($("text").textContent !== s.text) $("text").textContent = s.text;
   const live = !!session, kept = !live && (state === "done" || (s.done && !s.flag)), just = state === "done", to = just ? nextOpen(at + 1) : (at + 1) % list.length;
-  const words = s.text.split(/\s+/).length; $("text").className = "said" + (words > 48 ? " long" : words > 26 ? " mid" : "") + (kept ? " ok" : "") + ($("text").classList.contains("come") ? " come" : "");
+  const words = s.text.split(/\s+/).length; $("text").className = "said" + (words > 48 ? " long" : words > 26 ? " mid" : "") + (kept ? " ok" : "") + ["come", "flash"].filter((c) => $("text").classList.contains(c)).map((c) => " " + c).join("");
   $("keysIdle").hidden = live || kept; $("keysLive").hidden = !live; $("keysDone").hidden = !kept; $("wave").hidden = !live;
   for (const b of ["prev", "prev2", "next", "mic", "redo", "hear", "go", "openAll", "later", "hold", "finish", "cancel"]) $(b).disabled = state === "work" || (live && b === "openAll");
   $("hold").className = "round " + (state === "held" ? "held" : "live"); $("hold").innerHTML = state === "held" ? PLAY : PAUSE; $("hold").setAttribute("aria-label", state === "held" ? "كمّل التسجيل" : "وقّف مؤقتًا");
   $("go").textContent = just && to < 0 ? "خلصت الكل ✓" : `التالي: نص ${to + 1}`;
   $("hear").textContent = $("player").paused ? "اسمع تسجيلك" : "وقّف السماع";
-  $("line").className = "line" + (kept && state !== "work" ? " good" : "");
-  if (!live || state === "work") $("line").textContent = state === "work" ? doing || "لحظة…" : just ? `انحفظ نص ${at + 1} ✓ (${stamp(take.seconds)})` : kept ? `نص ${at + 1} مسجّل ✓` : "اضغط وابدأ القراءة";
+  const still = kept && state !== "work", rest = left();
+  $("kept").hidden = !still; $("line").hidden = still; $("kept").className = "saved-now" + (just ? " fresh" : "");
+  if (still) {
+    $("keptHead").textContent = just ? `انحفظ نص ${at + 1}` : `نص ${at + 1} مسجّل`;
+    $("keptSays").textContent = (take ? `${Math.round(take.seconds)} ثانية · ` : "") + (rest ? `باقي لك ${rest}` : "خلصت كل النصوص");
+  }
+  if (!live || state === "work") $("line").textContent = state === "work" ? doing || "لحظة…" : "اضغط وابدأ القراءة";
 }
 // للسماع فقط: يرفع الصوت كله بالقدر نفسه. الملف المحفوظ يبقى كما سُجّل
 function louder(wav) {
@@ -409,6 +429,12 @@ async function resume() {
   if (document.hidden) { state = "held"; void closeMic(); draw(); return; }
   void piece();
 }
+let cheering = 0;
+function cheer() { // لحظة واضحة: انحفظ. لا توقف أي ضغطة
+  const b = $("stamp"), card = $("text"); b.hidden = true; card.classList.remove("come", "flash"); void b.offsetWidth; b.hidden = false; card.classList.add("flash");
+  clearTimeout(cheering); cheering = setTimeout(() => { b.hidden = true; }, 1300);
+  try { navigator.vibrate?.(40); } catch { /* الآيفون لا يدعمها */ }
+}
 async function stop() {
   if (!session || state === "work") return;
   const { text, pieces, r, cut } = session;
@@ -425,7 +451,7 @@ async function stop() {
     void mine.put(me + "|" + text.id, t.wav);
     await box.put({ k: me + "|" + text.id, name: me, id: text.id, wav: t.wav, stamp: Date.now() });
     void send(); // يُرفع فورًا، والإعادة تحل محله
-    state = "done"; tell("");
+    state = "done"; tell(""); cheer();
     if (cut) tell("انقطع المايك أثناء التسجيل. اسمعه، وأعده لو ناقص.", true);
     else if (t.peak < .03) tell("صوتك منخفض. قرّب الجوال شوي وأعدها لو تقدر.");
     else if (t.seconds < text.text.split(/\s+/).length / 5) tell("كأنها قصيرة. تأكد إنك قريتها كاملة.");
