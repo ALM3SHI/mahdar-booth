@@ -64,22 +64,21 @@ button:disabled { opacity:.45; cursor:default; }
 .side { min-height:58px; min-width:92px; padding:0 16px; border-radius:18px; border:2px solid var(--line); font-weight:700; }
 .side.ok { background:var(--green); border-color:var(--green); color:#fff; }
 .kept { display:grid; gap:14px; }
-.pair { display:flex; justify-content:center; gap:44px; }
+.pair { display:flex; justify-content:center; gap:clamp(14px, 7vw, 34px); }
 .disc { display:grid; justify-items:center; gap:7px; min-width:76px; font-size:15px; line-height:1.4; font-weight:700; }
 .disc i { width:62px; height:62px; border-radius:50%; display:grid; place-items:center; transition:transform .15s; }
-.disc svg, .go svg, .prev svg { fill:none; stroke:currentColor; stroke-width:2.3; stroke-linecap:round; stroke-linejoin:round; }
+.disc svg, .go svg { fill:none; stroke:currentColor; stroke-width:2.3; stroke-linecap:round; stroke-linejoin:round; }
 .disc svg { width:30px; height:30px; }
-.disc:active i, .go:active, .prev:active, .side:active, .round:active { transform:scale(.94); }
+.disc:active i, .go:active, .side:active, .round:active { transform:scale(.94); }
 .hear { color:#1f5c9e; } .hear i { background:#2f72bd; color:#fff; box-shadow:0 0 0 5px #dfeaf6; }
 .hear .stop { display:none; } .hear.on .stop { display:block; fill:currentColor; } .hear.on .ears { display:none; }
 .hear.on i { animation:ring 1.1s infinite; }
 @keyframes ring { from { box-shadow:0 0 0 0 #2f72bd88; } to { box-shadow:0 0 0 16px #2f72bd00; } }
+.back { color:var(--soft); } .back i { background:#dfe8e3; color:#33524a; box-shadow:0 0 0 5px #f0f5f2; }
 .redo { color:#8a5207; } .redo i { background:var(--sand); color:#4a2c02; box-shadow:0 0 0 5px #fcefd8; }
 .redo svg { animation:turn .8s .5s ease-in-out both; } .redo:active svg { animation:none; transform:rotate(-120deg); }
 @keyframes turn { from { transform:rotate(360deg); } to { transform:rotate(0); } }
-.onward { display:grid; grid-template-columns:auto 1fr; gap:12px; align-items:center; }
-.prev { width:54px; height:54px; border-radius:50%; border:2px solid var(--line); color:var(--soft); display:grid; place-items:center; } .prev svg { width:24px; height:24px; }
-.go { position:relative; overflow:hidden; min-height:68px; border-radius:22px; background:var(--green); color:#fff; font-size:22px; font-weight:800; display:flex; align-items:center; justify-content:center; gap:16px; transition:transform .15s; animation:call 2.4s 1.4s ease-in-out infinite; }
+.go { position:relative; overflow:hidden; min-height:68px; border-radius:22px; background:var(--green); color:#fff; font-size:22px; font-weight:800; display:flex; align-items:center; justify-content:center; gap:16px; width:100%; transition:transform .15s; animation:call 2.4s 1.4s ease-in-out infinite; }
 .go small { font-size:15px; font-weight:600; opacity:.88; margin-inline-start:8px; }
 .go::after { content:""; position:absolute; inset:0; background:linear-gradient(100deg, transparent 38%, #ffffff40 50%, transparent 62%); transform:translateX(100%); animation:shine 2.4s 1.4s ease-in-out infinite; }
 .go .way { display:flex; } .go svg { width:20px; height:26px; margin-inline-start:-7px; animation:walk 1.2s ease-in-out infinite; }
@@ -157,10 +156,11 @@ button:disabled { opacity:.45; cursor:default; }
     <div class="keys" id="keysLive" hidden><button class="side" id="cancel">من جديد</button><button class="round live" id="hold"></button><button class="side ok" id="finish">احفظ</button></div>
     <div class="kept" id="keysDone" hidden>
       <div class="pair">
+        <button class="disc back" id="prev2" aria-label="النص السابق"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12.5 5.500 19 12l-6.500 6.5"/></svg></i><span>السابق</span></button>
         <button class="disc hear" id="hear"><i><svg class="ears" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 15v-3a8 8 0 0 1 16 0v3"/><path d="M4 14.5h2.2a1 1 0 0 1 1 1V19a1 1 0 0 1-1 1h-.7A1.5 1.5 0 0 1 4 18.500zM20 14.5h-2.2a1 1 0 0 0-1 1V19a1 1 0 0 0 1 1h.7a1.5 1.5 0 0 0 1.5-1.5z" fill="currentColor"/></svg><svg class="stop" viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="1.6"/></svg></i><span id="hearSays">اسمع</span></button>
         <button class="disc redo" id="redo" aria-label="أعد التسجيل"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 12a7.5 7.5 0 1 0 2.4-5.5L4 9.2"/><path d="M4 4.4v4.8h4.8"/></svg></i><span>أعد</span></button>
       </div>
-      <div class="onward"><button class="prev" id="prev2" aria-label="النص السابق"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9.5 5.5 6.5 6.5-6.500 6.5"/></svg></button><button class="go" id="go"><span id="goSays"></span><span class="way" id="way" aria-hidden="true"><svg viewBox="0 0 16 24"><path d="m11 5-7 7 7 7"/></svg><svg viewBox="0 0 16 24"><path d="m11 5-7 7 7 7"/></svg><svg viewBox="0 0 16 24"><path d="m11 5-7 7 7 7"/></svg></span></button></div>
+      <button class="go" id="go"><span id="goSays"></span><span class="way" id="way" aria-hidden="true"><svg viewBox="0 0 16 24"><path d="m11 5-7 7 7 7"/></svg><svg viewBox="0 0 16 24"><path d="m11 5-7 7 7 7"/></svg><svg viewBox="0 0 16 24"><path d="m11 5-7 7 7 7"/></svg></span></button>
     </div>
   </div>
 </section>
