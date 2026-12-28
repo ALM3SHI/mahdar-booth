@@ -63,15 +63,35 @@ button:disabled { opacity:.45; cursor:default; }
 .round svg { width:38px; height:38px; fill:currentColor; }
 .side { min-height:58px; min-width:92px; padding:0 16px; border-radius:18px; border:2px solid var(--line); font-weight:700; }
 .side.ok { background:var(--green); border-color:var(--green); color:#fff; }
-.kept { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
-.kept .side { min-width:0; padding:0 8px; }
-.kept > div { grid-column:1 / -1; display:grid; grid-template-columns:auto 1fr; gap:10px; }
-.kept #go { font-size:19px; min-height:62px; }
-.saved-now { display:flex; align-items:center; gap:14px; border-radius:18px; padding:11px 16px; background:var(--mint); color:#0b5d44; }
-.saved-now svg { flex:none; width:34px; height:34px; fill:none; stroke:currentColor; stroke-width:2.6; stroke-linecap:round; stroke-linejoin:round; }
-.saved-now b { display:block; font-size:19px; line-height:1.4; } .saved-now span { font-size:15px; line-height:1.5; }
-.saved-now.fresh { background:#c4e9d6; animation:rise 1.9s ease; } /* يهدأ بعدها حتى لا يشبه زر «التالي» */
-@keyframes rise { 0% { opacity:0; transform:translateY(14px) scale(.97); } 14% { opacity:1; transform:none; } 14%, 75% { background:var(--green); color:#fff; } }
+.kept { display:grid; gap:14px; }
+.pair { display:flex; justify-content:center; gap:44px; }
+.disc { display:grid; justify-items:center; gap:7px; min-width:76px; font-size:15px; line-height:1.4; font-weight:700; }
+.disc i { width:62px; height:62px; border-radius:50%; display:grid; place-items:center; transition:transform .15s; }
+.disc svg, .go svg, .prev svg { fill:none; stroke:currentColor; stroke-width:2.3; stroke-linecap:round; stroke-linejoin:round; }
+.disc svg { width:30px; height:30px; }
+.disc:active i, .go:active, .prev:active, .side:active, .round:active { transform:scale(.94); }
+.hear { color:#1f5c9e; } .hear i { background:#2f72bd; color:#fff; box-shadow:0 0 0 5px #dfeaf6; }
+.hear .stop { display:none; } .hear.on .stop { display:block; fill:currentColor; } .hear.on .ears { display:none; }
+.hear.on i { animation:ring 1.1s infinite; }
+@keyframes ring { from { box-shadow:0 0 0 0 #2f72bd88; } to { box-shadow:0 0 0 16px #2f72bd00; } }
+.redo { color:#8a5207; } .redo i { background:var(--sand); color:#4a2c02; box-shadow:0 0 0 5px #fcefd8; }
+.redo svg { animation:turn .8s .5s ease-in-out both; } .redo:active svg { animation:none; transform:rotate(-120deg); }
+@keyframes turn { from { transform:rotate(360deg); } to { transform:rotate(0); } }
+.onward { display:grid; grid-template-columns:auto 1fr; gap:12px; align-items:center; }
+.prev { width:54px; height:54px; border-radius:50%; border:2px solid var(--line); color:var(--soft); display:grid; place-items:center; } .prev svg { width:24px; height:24px; }
+.go { position:relative; overflow:hidden; min-height:68px; border-radius:22px; background:var(--green); color:#fff; font-size:22px; font-weight:800; display:flex; align-items:center; justify-content:center; gap:16px; transition:transform .15s; animation:call 2.4s 1.4s ease-in-out infinite; }
+.go small { font-size:15px; font-weight:600; opacity:.88; margin-inline-start:8px; }
+.go::after { content:""; position:absolute; inset:0; background:linear-gradient(100deg, transparent 38%, #ffffff40 50%, transparent 62%); transform:translateX(100%); animation:shine 2.4s 1.4s ease-in-out infinite; }
+.go .way { display:flex; } .go svg { width:20px; height:26px; margin-inline-start:-7px; animation:walk 1.2s ease-in-out infinite; }
+.go svg:nth-child(2) { animation-delay:.14s; } .go svg:nth-child(3) { animation-delay:.28s; }
+@keyframes walk { 0%, 100% { opacity:.3; transform:translateX(5px); } 45% { opacity:1; transform:translateX(-5px); } }
+@keyframes call { 0% { box-shadow:0 0 0 0 #0f7a5a77; } 60%, 100% { box-shadow:0 0 0 11px #0f7a5a00; } }
+@keyframes shine { 0%, 30% { transform:translateX(100%); } 85%, 100% { transform:translateX(-100%); } }
+.saved-now { display:flex; align-items:center; justify-content:center; gap:9px; color:var(--green); font-size:16px; }
+.saved-now svg { flex:none; width:25px; height:25px; fill:none; stroke:currentColor; stroke-width:2.6; stroke-linecap:round; stroke-linejoin:round; }
+.saved-now b { font-size:18px; } .saved-now span { color:var(--soft); }
+.saved-now.fresh { animation:rise .4s cubic-bezier(.2,1.4,.4,1); }
+@keyframes rise { from { opacity:0; transform:translateY(12px); } }
 .stamp { position:fixed; inset:0 0 32% 0; display:grid; place-items:center; pointer-events:none; z-index:1; }
 .stamp div { display:grid; justify-items:center; gap:8px; background:#fff; color:var(--green); border-radius:32px; padding:26px 44px 20px; font-size:28px; font-weight:800; line-height:1.3; box-shadow:0 18px 50px #0b3b2e55; animation:stamp 1.25s ease both; }
 .stamp svg { width:84px; height:84px; fill:none; stroke:currentColor; stroke-width:2.2; stroke-linecap:round; stroke-linejoin:round; }
@@ -132,10 +152,16 @@ button:disabled { opacity:.45; cursor:default; }
   <div class="dock">
     <canvas id="wave" aria-hidden="true" hidden></canvas>
     <div class="line" id="line" role="status"></div>
-    <div class="saved-now" id="kept" role="status" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="m7.5 12.5 3 3 6-6.5"/></svg><p><b id="keptHead"></b><span id="keptSays"></span></p></div>
+    <div class="saved-now" id="kept" role="status" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="m7.5 12.5 3 3 6-6.5"/></svg><b id="keptHead"></b><span id="keptSays"></span></div>
     <div class="keys" id="keysIdle"><button class="side" id="prev">السابق</button><button class="round" id="mic" aria-label="ابدأ التسجيل"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15a3.5 3.5 0 0 0 3.5-3.5v-6a3.5 3.5 0 1 0-7 0v6A3.5 3.5 0 0 0 12 15zm6.5-3.5a1 1 0 1 0-2 0 4.5 4.5 0 0 1-9 0 1 1 0 1 0-2 0 6.5 6.5 0 0 0 5.5 6.4V21a1 1 0 1 0 2 0v-3.1a6.5 6.5 0 0 0 5.5-6.4z"/></svg></button><button class="side" id="next">التالي</button></div>
     <div class="keys" id="keysLive" hidden><button class="side" id="cancel">من جديد</button><button class="round live" id="hold"></button><button class="side ok" id="finish">احفظ</button></div>
-    <div class="kept" id="keysDone" hidden><button class="side" id="hear">اسمع تسجيلك</button><button class="side" id="redo">أعد التسجيل</button><div><button class="side" id="prev2">السابق</button><button class="side ok" id="go"></button></div></div>
+    <div class="kept" id="keysDone" hidden>
+      <div class="pair">
+        <button class="disc hear" id="hear"><i><svg class="ears" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 15v-3a8 8 0 0 1 16 0v3"/><path d="M4 14.5h2.2a1 1 0 0 1 1 1V19a1 1 0 0 1-1 1h-.7A1.5 1.5 0 0 1 4 18.500zM20 14.5h-2.2a1 1 0 0 0-1 1V19a1 1 0 0 0 1 1h.7a1.5 1.5 0 0 0 1.5-1.5z" fill="currentColor"/></svg><svg class="stop" viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="1.6"/></svg></i><span id="hearSays">اسمع</span></button>
+        <button class="disc redo" id="redo" aria-label="أعد التسجيل"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 12a7.5 7.5 0 1 0 2.4-5.5L4 9.2"/><path d="M4 4.4v4.8h4.8"/></svg></i><span>أعد</span></button>
+      </div>
+      <div class="onward"><button class="prev" id="prev2" aria-label="النص السابق"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9.5 5.5 6.5 6.5-6.500 6.5"/></svg></button><button class="go" id="go"><span id="goSays"></span><span class="way" id="way" aria-hidden="true"><svg viewBox="0 0 16 24"><path d="m11 5-7 7 7 7"/></svg><svg viewBox="0 0 16 24"><path d="m11 5-7 7 7 7"/></svg><svg viewBox="0 0 16 24"><path d="m11 5-7 7 7 7"/></svg></span></button></div>
+    </div>
   </div>
 </section>
 
@@ -350,13 +376,14 @@ function draw() {
   $("keysIdle").hidden = live || kept; $("keysLive").hidden = !live; $("keysDone").hidden = !kept; $("wave").hidden = !live;
   for (const b of ["prev", "prev2", "next", "mic", "redo", "hear", "go", "openAll", "later", "hold", "finish", "cancel"]) $(b).disabled = state === "work" || (live && b === "openAll");
   $("hold").className = "round " + (state === "held" ? "held" : "live"); $("hold").innerHTML = state === "held" ? PLAY : PAUSE; $("hold").setAttribute("aria-label", state === "held" ? "كمّل التسجيل" : "وقّف مؤقتًا");
-  $("go").textContent = just && to < 0 ? "خلصت الكل ✓" : `التالي: نص ${to + 1}`;
-  $("hear").textContent = $("player").paused ? "اسمع تسجيلك" : "وقّف السماع";
+  const end = just && to < 0, silent = $("player").paused;
+  $("goSays").innerHTML = end ? "خلصت الكل ✓" : `التالي <small>نص ${to + 1}</small>`; $("way").style.display = end ? "none" : "";
+  $("hearSays").textContent = silent ? "اسمع" : "وقّف"; $("hear").classList.toggle("on", !silent); $("hear").setAttribute("aria-label", silent ? "اسمع تسجيلك" : "وقّف السماع");
   const still = kept && state !== "work", rest = left();
   $("kept").hidden = !still; $("line").hidden = still; $("kept").className = "saved-now" + (just ? " fresh" : "");
   if (still) {
     $("keptHead").textContent = just ? `انحفظ نص ${at + 1}` : `نص ${at + 1} مسجّل`;
-    $("keptSays").textContent = (take ? `${Math.round(take.seconds)} ثانية · ` : "") + (rest ? `باقي لك ${rest}` : "خلصت كل النصوص");
+    $("keptSays").textContent = rest ? `باقي لك ${rest}` : "خلصت كل النصوص";
   }
   if (!live || state === "work") $("line").textContent = state === "work" ? doing || "لحظة…" : "اضغط وابدأ القراءة";
 }
@@ -473,14 +500,14 @@ $("hear").onclick = async () => {
   const p = $("player"), s = list[at], k = me + "|" + s.id;
   if (!p.paused) { p.pause(); return; }
   if (!take) { // رجع لنص سجّله قبل
-    $("hear").textContent = "لحظة…"; $("hear").disabled = true; tell("");
+    $("hearSays").textContent = "لحظة…"; $("hear").disabled = true; tell("");
     let wav = box.memory.get(k)?.wav ?? await mine.get(k);
     if (!wav) try { wav = Uint8Array.from(atob((await call("hear", { name: me, id: s.id })).data), (c) => c.charCodeAt(0)).buffer; void mine.put(k, wav); }
     catch (e) { if (list[at] === s) { draw(); tell(e instanceof Refused ? "هذا التسجيل محفوظ عندنا، بس ما ينسمع من هذا الجهاز." : `${e.message}. جرّب مرة ثانية.`); } return; }
     if (list[at] !== s || session || state === "work") { draw(); return; } // انتقل قبل ما يوصل
     take = { wav, seconds: (wav.byteLength - 44) / 32000, url: URL.createObjectURL(louder(wav)) }; p.src = take.url; draw();
   }
-  route("playback"); p.currentTime = 0; p.play().catch(() => { draw(); tell("اضغط «اسمع تسجيلك» مرة ثانية."); }); // الآيفون قد يطلب ضغطة بعد التحميل
+  route("playback"); p.currentTime = 0; p.play().catch(() => { draw(); tell("اضغط «اسمع» مرة ثانية."); }); // الآيفون قد يطلب ضغطة بعد التحميل
 };
 for (const e of ["play", "pause", "ended"]) $("player").addEventListener(e, () => { if (e !== "play" && !stream) route("auto"); draw(); });
 document.addEventListener("visibilitychange", () => {
