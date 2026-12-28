@@ -1,0 +1,1 @@
+window.BOOTH = {"api": ""};

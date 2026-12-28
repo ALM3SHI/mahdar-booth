@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline' 'self'; media-src blob:; connect-src https://script.google.com https://script.googleusercontent.com; base-uri 'none'; form-action 'none'">
+<title>مراقبة التسجيل</title>
+<style>
+:root { --ink:#0b2a21; --deep:#0b3b2e; --green:#0f7a5a; --soft:#567067; --line:#d5e0da; --bg:#eff4f1; --card:#fff; --sand:#f0b45b; --red:#c2392e; --mint:#e2f2eb; }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.7 system-ui, 'Segoe UI', Tahoma, sans-serif; }
+[hidden] { display:none !important; }
+main { max-width:1080px; margin:auto; padding:24px 18px 60px; display:grid; gap:20px; }
+h1 { font-size:26px; margin:0; line-height:1.4; } h2 { font-size:19px; margin:0; } p { margin:0; }
+.soft { color:var(--soft); } .small { font-size:14px; }
+.top { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:end; gap:12px; }
+button, .link { font:inherit; color:inherit; cursor:pointer; border:1px solid var(--line); background:var(--card); border-radius:12px; min-height:42px; padding:6px 16px; font-weight:600; text-decoration:none; display:inline-flex; align-items:center; }
+button.go { background:var(--green); border-color:var(--green); color:#fff; }
+button:focus-visible, input:focus-visible, a:focus-visible, summary:focus-visible { outline:3px solid var(--sand); outline-offset:2px; }
+.people { display:grid; gap:10px; }
+.person { width:100%; display:grid; grid-template-columns:minmax(180px,1.3fr) minmax(170px,1.4fr) minmax(190px,1.6fr); gap:8px 20px; align-items:center; background:var(--card); border:1px solid var(--line); border-radius:18px; padding:14px 18px; text-align:start; font-weight:400; }
+.person:hover, .person[aria-expanded=true] { border-color:var(--green); }
+.person b { font-size:18px; }
+.state { display:flex; align-items:center; gap:10px; font-weight:700; }
+.dot { width:13px; height:13px; border-radius:50%; background:#b9c7c0; flex:none; }
+.recording .dot { background:var(--red); animation:beat 1s infinite alternate; } .paused .dot, .away .dot { background:var(--sand); } .open .dot, .finished .dot { background:var(--green); } .never .dot { background:none; border:3px solid #b9c7c0; }
+@keyframes beat { to { box-shadow:0 0 0 6px #f4d6d3; } }
+.bar { height:9px; border-radius:99px; background:#dbe6e0; overflow:hidden; } .bar i { display:block; height:100%; background:var(--green); }
+.box { background:var(--card); border:1px solid var(--line); border-radius:18px; padding:16px 18px; display:grid; gap:12px; }
+.bad { background:#fae1de; border-radius:12px; padding:10px 14px; } .good { background:var(--mint); border-radius:12px; padding:10px 14px; } .bad:empty, .good:empty { display:none; }
+ol { margin:0; padding-inline-start:22px; display:grid; gap:6px; }
+textarea { width:100%; height:130px; font:13px/1.5 Consolas, monospace; direction:ltr; border:1px solid var(--line); border-radius:12px; padding:10px; }
+input { font:inherit; width:100%; min-height:44px; border:1px solid var(--line); border-radius:12px; padding:6px 12px; }
+.takes { display:grid; gap:8px; }
+.take { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:12px 16px; display:grid; gap:8px; }
+.take.none { opacity:.6; } .take.look { border-color:var(--sand); }
+.row { display:flex; flex-wrap:wrap; gap:8px 14px; align-items:center; }
+.tag { background:#fdf0db; border-radius:99px; padding:2px 12px; font-size:14px; }
+@media (max-width:720px) { .person { grid-template-columns:1fr; } }
+@media (prefers-reduced-motion:reduce) { * { animation:none !important; } }
+</style>
+</head>
+<body>
+<main>
+  <div class="top"><div><h1>مراقبة التسجيل</h1><p class="soft" id="sum" role="status">لحظة…</p></div><div class="row"><button id="copy">انسخ رابط الفريق</button><button id="zipAll" class="go">نزّل الكل ZIP</button><button id="csv">جدول التسجيلات</button><a class="link" id="drive" target="_blank" rel="noopener">مجلد Drive</a></div></div>
+  <div class="bad" id="off"></div>
+  <div class="box" id="load" role="status" hidden><span id="loadSays"></span><div class="bar"><i id="loadBar"></i></div></div>
+  <div class="people" id="people"></div>
+  <div class="row box" id="lack" hidden><span id="lackSays" role="status"></span><button id="fix">أكملها الحين</button></div>
+  <section id="one" hidden><div class="top" style="margin-bottom:12px"><h2 id="oneName"></h2><div class="row"><button id="zipOne" class="go">نزّل تسجيلاته ZIP</button><button id="f0">المسجّل</button><button id="f1">يحتاج نظرة</button><button id="f2">الناقص</button></div></div><div class="takes" id="takes"></div></section>
+</main>
+<script src="config.js"></script>
+<script>
+const $ = (i) => document.getElementById(i), API = window.BOOTH?.api, key = decodeURIComponent(location.hash.slice(1));
+const SAYS = { recording:"يسجّل الحين", paused:"موقّف التسجيل مؤقتًا", open:"فاتح الصفحة", away:"طلع لتطبيق ثاني", closed:"قفل", opened:"فتح وما سجّل شيء", never:"ما فتح الرابط أبدًا", finished:"خلّص الـ100" };
+const make = (tag, text = "", cls = "") => { const x = document.createElement(tag); x.textContent = text; x.className = cls; return x; };
+const ago = (s) => s < 60 ? "قبل لحظات" : s < 3600 ? `قبل ${Math.round(s / 60)} دقيقة` : s < 86400 ? `قبل ${Math.round(s / 3600)} ساعة` : `قبل ${Math.round(s / 86400)} يوم`;
+let team = "", chosen = "", rows = [], filter = 0, sound = null;
+const heard = new Map();
+async function call(job, data = {}) {
+  let body;
+  try { body = await (await fetch(API, { method: "POST", body: JSON.stringify({ do: job, key, ...data }) })).json(); } catch { throw Error("ما فيه اتصال"); }
+  if (!body.ok) throw Error(body.error);
+  return body;
+}
+const copy = async (b, text) => { const was = b.textContent; try { await navigator.clipboard.writeText(text); b.textContent = "انتسخ ✓"; } catch { b.textContent = "ما قدر ينسخ"; } setTimeout(() => { b.textContent = was; }, 1500); };
+$("copy").onclick = () => copy($("copy"), new URL(".", location.href).href + "#" + team);
+
+async function look() {
+  let d;
+  try { d = await call("now"); $("off").textContent = ""; } catch (e) { $("off").textContent = `${e.message}. اللي تشوفه مو محدّث.`; return; }
+  team = d.team; $("drive").href = d.folder;
+  const live = d.people.filter((p) => ["recording", "paused", "open"].includes(p.state)).length, all = d.people.reduce((a, p) => a + p.done, 0), of = d.people.reduce((a, p) => a + p.of, 0);
+  $("sum").textContent = `${all} من ${of} تسجيل · ${live ? live + " فاتحين الحين" : "ما فيه أحد فاتح الحين"}`;
+  const cards = d.people.map((p) => {
+    const b = make("button", "", "person " + p.state); b.type = "button"; b.dataset.name = p.name; b.setAttribute("aria-expanded", String(p.name === chosen));
+    const who = make("div"), st = make("div"), done = make("div"), line = make("div", "", "state");
+    who.append(make("b", p.name), make("div", [p.device, p.agreed ? (p.cloud ? "موافق على السحابي" : "بدون السحابي") : ""].filter(Boolean).join(" · "), "soft small"));
+    line.append(make("span", "", "dot"), SAYS[p.state] + (p.state === "recording" && p.scenario ? ` (${p.scenario})` : ""));
+    st.append(line, make("div", p.last ? `آخر تسجيل ${ago((Date.now() - new Date(p.last)) / 1000)}` : p.ago != null ? `آخر ظهور ${ago(p.ago)}` : "", "soft small"));
+    const bar = make("div", "", "bar"), i = make("i"); i.style.width = p.done / p.of * 100 + "%"; bar.append(i);
+    done.append(make("div", `${p.done} من ${p.of}` + (p.today ? ` · اليوم ${p.today}` : "") + (p.minutes ? ` · ${p.minutes} دقيقة` : "")), bar,
+      make("div", [p.takes ? `بالمنصة ${p.takes} طبيعي و${p.noisy} ضوضاء · بـDrive ${p.copies}` : "", p.weak ? `${p.weak} يحتاج نظرة` : "", p.flagged ? `${p.flagged} ينتظر إعادة` : ""].filter(Boolean).join(" · "), "soft small"));
+    b.append(who, st, done);
+    b.onclick = () => { chosen = chosen === p.name ? "" : p.name; void open(true); for (const x of $("people").children) x.setAttribute("aria-expanded", String(x.dataset.name === chosen)); };
+    return b;
+  });
+  const held = document.activeElement?.dataset?.name;
+  $("people").replaceChildren(...cards);
+  if (held) cards.find((c) => c.dataset.name === held)?.focus({ preventScroll: true });
+  const lack = d.people.reduce((a, p) => a + p.lack, 0);
+  $("lack").hidden = !lack; $("lackSays").textContent = `${lack} تسجيل ما اكتملت نسخه (الضوضاء أو Drive). تكتمل لحالها كل ساعة.`;
+}
+async function open(jump) {
+  $("one").hidden = !chosen; sound?.pause();
+  if (!chosen) return;
+  $("oneName").textContent = chosen; $("takes").replaceChildren(make("p", "لحظة…", "soft"));
+  const who = chosen, got = (await call("person", { name: who })).rows; if (who !== chosen) return; rows = got; list();
+  if (jump) $("one").scrollIntoView({ block: "start", behavior: "smooth" });
+}
+function list() {
+  [0, 1, 2].forEach((n) => $("f" + n).classList.toggle("go", n === filter));
+  const seen = rows.map((r, i) => [r, i + 1]).filter(([r]) => filter === 0 ? r.at : filter === 1 ? r.at && (r.warn || r.flag) : !r.at);
+  $("takes").replaceChildren(...(seen.length ? seen.map(([r, n]) => {
+    const x = make("div", "", "take" + (r.at ? "" : " none") + (r.warn || r.flag ? " look" : "")), top = make("div", "", "row");
+    top.append(make("b", `${n}`), make("span", `${r.id} · ${r.style}`, "soft small"));
+    if (r.at) top.append(make("span", `${Math.round(r.seconds)} ثانية`, "soft small"));
+    if (r.noise) top.append(make("span", `ضوضاء: ${r.noise.scene} (${r.noise.snr} ديسبل)`, "soft small"));
+    if (r.flag || r.warn) top.append(make("span", r.flag ? `ينتظر إعادة: ${r.flag}` : r.warn, "tag"));
+    x.append(top, make("p", r.text));
+    if (r.at) {
+      const keys = make("div", "", "row");
+      for (const [kind, label] of [["clean", "اسمع الطبيعي"], ["noisy", "اسمع الضوضاء"]]) {
+        const b = make("button", label); b.disabled = kind === "noisy" && !r.noise;
+        b.onclick = async () => {
+          const same = sound?.owner === b && !sound.paused; sound?.pause(); if (same) return;
+          b.textContent = "لحظة…";
+          try {
+            const k = kind + r.id + r.v, raw = heard.get(k) ?? URL.createObjectURL(new Blob([Uint8Array.from(atob((await call("play", { kind, id: r.id })).data), (c) => c.charCodeAt(0))], { type: "audio/wav" }));
+            heard.set(k, raw); sound?.pause(); sound = new Audio(raw); sound.owner = b; b.textContent = "وقّف"; sound.onpause = sound.onended = () => { b.textContent = label; }; await sound.play();
+          } catch { b.textContent = "ما اشتغل، جرّب ثاني"; }
+        };
+        keys.append(b);
+      }
+      if (!r.flag) { const b = make("button", "رجّعه يعيده"); b.onclick = async () => { const why = prompt("وش السبب؟ يطلع له على الشاشة", r.warn || "فيه كلمة مختلفة عن النص"); if (why === null) return; await call("again", { id: r.id, why }); await open(); void look(); }; keys.append(b); }
+      x.append(keys);
+    }
+    return x;
+  }) : [make("p", ["ما سجّل شيء للحين.", "ما فيه شيء يحتاج نظرة.", "ما بقى شيء ناقص."][filter], "soft")]));
+}
+[0, 1, 2].forEach((n) => { $("f" + n).onclick = () => { filter = n; list(); }; });
+$("fix").onclick = async () => { $("fix").disabled = true; $("lackSays").textContent = "نكملها الحين، ممكن تاخذ دقايق…"; try { await call("fix"); } catch (e) { $("off").textContent = e.message; } $("fix").disabled = false; void look(); };
+const table = (list) => { const q = (x) => `"${String(x ?? "").replaceAll('"', '""')}"`; return "\ufeff" + [["id", "speaker", "style", "text", "seconds", "noise_scene", "snr_db", "recorded_at", "warning"], ...list.map(([who, r]) => [r.id, who, r.style, r.text, r.seconds, r.noise?.scene, r.noise?.snr, r.at, r.flag || r.warn])].map((r) => r.map(q).join(",")).join("\r\n"); };
+const give = (blob, name) => { const a = make("a"); a.href = URL.createObjectURL(blob); a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); };
+const everyone = () => [...$("people").children].map((b) => b.dataset.name);
+$("csv").onclick = async () => {
+  const was = $("csv").textContent; $("csv").textContent = "لحظة…";
+  try { const out = []; for (const who of everyone()) for (const r of (await call("person", { name: who })).rows) if (r.at) out.push([who, r]); give(new Blob([table(out)], { type: "text/csv" }), "mahdar-recordings.csv"); } catch (e) { $("off").textContent = e.message; }
+  $("csv").textContent = was;
+};
+// ZIP بلا ضغط: الصوت الخام ما يستفيد كثيرًا، والملف يفتح في أي جهاز
+const CRC = Uint32Array.from({ length: 256 }, (_, n) => { for (let k = 0; k < 8; k++) n = n & 1 ? 0xEDB88320 ^ n >>> 1 : n >>> 1; return n >>> 0; });
+function zip(files) {
+  const parts = [], index = [], text = new TextEncoder(); let at = 0;
+  for (const [name, body] of files) {
+    const n = text.encode(name); let c = 0xFFFFFFFF; for (const b of body) c = CRC[(c ^ b) & 255] ^ c >>> 8; c = (c ^ 0xFFFFFFFF) >>> 0;
+    const head = (size, sign, write) => { const v = new DataView(new ArrayBuffer(size)); v.setUint32(0, sign, true); write(v); return new Uint8Array(v.buffer); }, common = (v, p) => { v.setUint16(p, 20, true); v.setUint16(p + 2, 0x800, true); v.setUint16(p + 8, 0x5C21, true); v.setUint32(p + 10, c, true); v.setUint32(p + 14, body.length, true); v.setUint32(p + 18, body.length, true); v.setUint16(p + 22, n.length, true); };
+    parts.push(head(30, 0x04034b50, (v) => common(v, 4)), n, body);
+    index.push(head(46, 0x02014b50, (v) => { v.setUint16(4, 20, true); common(v, 6); v.setUint32(42, at, true); }), n);
+    at += 30 + n.length + body.length;
+  }
+  const size = index.reduce((a, x) => a + x.length, 0), end = new DataView(new ArrayBuffer(22));
+  end.setUint32(0, 0x06054b50, true); end.setUint16(8, files.length, true); end.setUint16(10, files.length, true); end.setUint32(12, size, true); end.setUint32(16, at, true);
+  return new Blob([...parts, ...index, end.buffer], { type: "application/zip" });
+}
+let loading = false;
+async function download(names) {
+  if (loading) return;
+  loading = true; $("zipAll").disabled = $("zipOne").disabled = true; $("off").textContent = ""; $("load").hidden = false;
+  const step = (text, part) => { $("loadSays").textContent = text; $("loadBar").style.width = part * 100 + "%"; };
+  try {
+    let gave = 0;
+    for (const who of names) { // ملف لكل شخص: ألف تسجيل في ملف واحد يثقل على المتصفح
+      step(`نجهّز ${who}…`, 0);
+      const mine = (await call("person", { name: who })).rows.filter((r) => r.at), want = mine.flatMap((r) => r.files.map((kind) => [r.id, kind]));
+      if (!want.length) continue;
+      const got = [], jobs = []; let ready = 0;
+      for (let i = 0; i < want.length; i += 6) jobs.push(want.slice(i, i + 6));
+      await Promise.all(Array.from({ length: 4 }, async () => {
+        for (let job; (job = jobs.shift());) {
+          let d; for (let n = 0; ; n++) try { d = await call("bundle", { want: job }); break; } catch (e) { if (n === 3) throw e; await new Promise((r) => setTimeout(r, 2000 * (n + 1))); }
+          for (const f of d.files) if (f.data) got.push([`${who}/${f.kind === "clean" ? "طبيعي" : "مع ضوضاء"}/${f.id}${f.kind === "clean" ? "" : "-noise"}.wav`, Uint8Array.from(atob(f.data), (c) => c.charCodeAt(0))]);
+          ready += job.length; step(`${who}: ${ready} من ${want.length} ملف`, ready / want.length);
+        }
+      }));
+      if (got.length < want.length) $("off").textContent = `${who}: ${want.length - got.length} ملف ما نزل. جرّب مرة ثانية.`;
+      got.sort((a, b) => a[0] < b[0] ? -1 : 1).push([`${who}/النصوص.csv`, new TextEncoder().encode(table(mine.map((r) => [who, r])))]);
+      give(zip(got), `mahdar-${who.replaceAll(" ", "-")}.zip`); gave++;
+    }
+    step(gave ? `نزل ${gave === 1 ? "ملف واحد" : gave + " ملفات"} ✓` : "ما فيه تسجيلات للحين", gave ? 1 : 0);
+  } catch (e) { $("off").textContent = `وقف التنزيل: ${e.message}. جرّب مرة ثانية.`; $("load").hidden = true; }
+  loading = false; $("zipAll").disabled = $("zipOne").disabled = false;
+}
+$("zipAll").onclick = () => download(everyone()); $("zipOne").onclick = () => download([chosen]);
+void look(); setInterval(() => { if (!document.hidden) void look(); }, 10000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) void look(); });
+</script>
+</body>
+</html>
