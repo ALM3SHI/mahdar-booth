@@ -166,25 +166,31 @@ const box = {
   async drop(x) { if (this.memory.get(x.k)?.stamp !== x.stamp) return; this.memory.delete(x.k); if (this.db) try { await this.run("readwrite", (s) => s.delete(x.k)); } catch { /* يُرفع مرة ثانية بلا ضرر */ } },
   due() { return [...this.memory.values()].sort((a, b) => a.stamp - b.stamp); },
 };
-let sending = false, offline = false;
-async function send() {
-  if (sending) return;
-  sending = true;
+const flying = new Set(); let offline = false;
+// حفظ التسجيل ونسخة ضوضائه ياخذ من Google حوالي ربع دقيقة، فنرفع ثلاثة معًا حتى لا يتأخر الصف عن المسجّل
+function send() {
+  for (const x of box.due()) {
+    if (flying.size >= (offline ? 1 : 3)) break;
+    if (!flying.has(x.k)) void lift(x);
+  }
+}
+async function lift(x) {
+  flying.add(x.k);
+  let ok = false;
   try {
-    for (let x; (x = box.due()[0]);) {
-      try {
-await call("save", { name: x.name, id: x.id, stamp: x.stamp, data: text64(x.wav) });
-        offline = false;
-        await box.drop(x);
-      } catch (e) {
-        if (!(e instanceof Refused)) { offline = true; break; }
-        await box.drop(x);
-        const s = list.find((y) => y.id === x.id);
-        if (s && x.name === me && box.memory.get(x.k) === undefined) { s.done = false; s.flag = e.message; tell(`نص رقم ${list.indexOf(s) + 1} ما انقبل: ${e.message}. أعده لو سمحت.`, true); }
-      }
-      draw();
-    }
-  } finally { sending = false; draw(); }
+    await call("save", { name: x.name, id: x.id, stamp: x.stamp, data: text64(x.wav) });
+    offline = false; ok = true;
+    await box.drop(x);
+  } catch (e) {
+    if (e instanceof Refused) {
+      ok = true;
+      await box.drop(x);
+      const s = list.find((y) => y.id === x.id);
+      if (s && x.name === me && box.memory.get(x.k) === undefined) { s.done = false; s.flag = e.message; tell(`نص رقم ${list.indexOf(s) + 1} ما انقبل: ${e.message}. أعده لو سمحت.`, true); }
+    } else offline = true;
+  }
+  flying.delete(x.k); draw();
+  if (ok) send(); // وإلا يعيد المؤقت المحاولة بعد ثوانٍ
 }
 setInterval(send, 4000);
 addEventListener("online", send);
