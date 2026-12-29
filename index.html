@@ -494,7 +494,7 @@ async function stop() {
     void send(); // يُرفع فورًا، والإعادة تحل محله
     state = "done"; tell(""); cheer();
     if (cut) tell("انقطع المايك أثناء التسجيل. اسمعه، وأعده لو ناقص.", true);
-    else if (t.peak < .03) tell("صوتك منخفض. قرّب الجوال شوي وأعدها لو تقدر.");
+    else if (t.peak < .012) tell("صوتك منخفض. قرّب الجوال شوي وأعدها لو تقدر.");
     else if (t.seconds < need * 1.25) tell("كأنها قصيرة. تأكد إنك قريتها كاملة.");
   } catch (e) { void closeMic(); state = "idle"; tell(e.message.match(/[\u0600-\u06ff]/) ? e.message : "ما قدرنا نقرأ التسجيل. جرّب مرة ثانية.", true); }
   draw(); beat();
